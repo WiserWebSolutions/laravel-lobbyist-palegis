@@ -109,6 +109,8 @@ palegis.us feed directly as parsed arrays.
 
 ## Full co-sponsorship memos
 
+Use `$driver->legislativeMemos('2025_0', Chamber::House, $from, $to)` with Carbon dates for the shared Lobbyist memo stream. Session keys include the special-session suffix. A truncated index raises `PalegisException` before detail requests begin. Retry with a smaller date window. Historical PDF-only memos retain the original URL and attachment.
+
 The low-level client can read memos before a bill exists, as well as historical
 and special-session memos:
 

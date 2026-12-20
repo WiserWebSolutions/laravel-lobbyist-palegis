@@ -2,7 +2,9 @@
 
 namespace WiserWebSolutions\LaravelPalegis;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\LazyCollection;
 use WiserWebSolutions\LaravelPalegis\Exceptions\PalegisException;
 use WiserWebSolutions\LaravelPalegis\Support\BillHistoryCacheMiss;
 use WiserWebSolutions\LaravelPalegis\Support\CommitteeRollCallEnumerator;
@@ -23,6 +25,8 @@ use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeAssignmentProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\CommitteeScheduleProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetLookup;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\DatasetProvider;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislativeMemoLookup;
+use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislativeMemoProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\LegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionLegislatorProvider;
 use WiserWebSolutions\Lobbyist\Contracts\Providers\SessionProvider;
@@ -38,6 +42,7 @@ use WiserWebSolutions\Lobbyist\Data\CommitteeAssignmentCollection;
 use WiserWebSolutions\Lobbyist\Data\CommitteeMeetingCollection;
 use WiserWebSolutions\Lobbyist\Data\Dataset;
 use WiserWebSolutions\Lobbyist\Data\DatasetCollection;
+use WiserWebSolutions\Lobbyist\Data\LegislativeMemo;
 use WiserWebSolutions\Lobbyist\Data\Legislator;
 use WiserWebSolutions\Lobbyist\Data\LegislatorCollection;
 use WiserWebSolutions\Lobbyist\Data\SessionCollection;
@@ -103,7 +108,7 @@ use WiserWebSolutions\Lobbyist\Support\AbstractDriver;
  * bill's {@see Bill::$changeHash} (its `lastUpdate` from the export), and
  * there is no cheaper listing this source offers.
  */
-class PalegisDriver extends AbstractDriver implements BillChangeProvider, BillDocumentProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, ChamberSessionScheduleProvider, CommitteeAssignmentProvider, CommitteeScheduleProvider, DatasetLookup, DatasetProvider, LegislatorProvider, SessionLegislatorProvider, SessionProvider, VoteProvider
+class PalegisDriver extends AbstractDriver implements BillChangeProvider, BillDocumentProvider, BillLookup, BillProvider, BillTextHistoryLookup, BillTextLookup, ChamberSessionScheduleProvider, CommitteeAssignmentProvider, CommitteeScheduleProvider, DatasetLookup, DatasetProvider, LegislativeMemoLookup, LegislativeMemoProvider, LegislatorProvider, SessionLegislatorProvider, SessionProvider, VoteProvider
 {
     protected string $provider = 'palegis.us';
 
@@ -119,6 +124,38 @@ class PalegisDriver extends AbstractDriver implements BillChangeProvider, BillDo
     ];
 
     public function __construct(private readonly LaravelPalegis $client) {}
+
+    /** @param array<string, mixed>|null $indexRecord */
+    public function legislativeMemo(Chamber $chamber, string $id, ?array $indexRecord = null): LegislativeMemo
+    {
+        $record = $this->client->getCosponsorshipMemo($chamber->value, $id, 0, $indexRecord);
+
+        return PalegisDocumentMapper::legislativeMemo($record);
+    }
+
+    /** @return LazyCollection<int, LegislativeMemo> */
+    public function legislativeMemos(int|string $sessionId, Chamber $chamber, CarbonInterface $from, CarbonInterface $to): LazyCollection
+    {
+        $session = (string) $sessionId;
+        $start = $from->toDateString();
+        $end = $to->toDateString();
+
+        return LazyCollection::make(function () use ($session, $chamber, $start, $end) {
+            $index = $this->client->getCosponsorshipMemoIndex($chamber->value, $session, $start, $end);
+            if ($index['truncated']) {
+                throw new PalegisException('Incomplete memo index. Request a narrower date range.');
+            }
+
+            foreach ($index['items'] as $item) {
+                $memo = $this->legislativeMemo($chamber, $item['id'], $item);
+                if ($memo->session !== $session) {
+                    throw new PalegisException('Memo detail does not match the requested session.');
+                }
+
+                yield $memo;
+            }
+        });
+    }
 
     public function sessions(): SessionCollection
     {

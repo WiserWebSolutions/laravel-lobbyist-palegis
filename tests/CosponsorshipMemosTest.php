@@ -2,13 +2,74 @@
 
 namespace WiserWebSolutions\LaravelPalegis\Tests;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use WiserWebSolutions\LaravelPalegis\Exceptions\PalegisException;
 use WiserWebSolutions\LaravelPalegis\LaravelPalegis;
+use WiserWebSolutions\LaravelPalegis\PalegisDriver;
 use WiserWebSolutions\LaravelPalegis\Support\CosponsorshipMemoParser;
+use WiserWebSolutions\Lobbyist\Contracts\Capability;
+use WiserWebSolutions\Lobbyist\Enums\Chamber;
+use WiserWebSolutions\Lobbyist\Enums\StateEnum;
 
 class CosponsorshipMemosTest extends TestCase
 {
+    public function test_shared_driver_streams_historical_memo_metadata_and_pdf_link(): void
+    {
+        Http::fake([
+            '*/house/co-sponsorship/search-results?*' => Http::response($this->fixture('memo-index-special')),
+            '*/house/co-sponsorship/memo?memoID=4685' => Http::response('PDF', 200, ['Content-Type' => 'application/pdf']),
+        ]);
+        $driver = app(PalegisDriver::class);
+        $day = CarbonImmutable::parse('2010-08-04');
+        $memos = $driver->legislativeMemos('2009_1', Chamber::House, $day, $day);
+        Http::assertNothingSent();
+
+        $memo = $memos->first();
+
+        $this->assertTrue($driver->supports(Capability::ListLegislativeMemos));
+        $this->assertTrue($driver->supports(Capability::GetLegislativeMemo));
+        $this->assertSame(StateEnum::PA, $memo->state);
+        $this->assertSame('2009_1', $memo->session);
+        $this->assertSame('4685', $memo->id);
+        $this->assertSame('2010-08-04', $memo->circulatedAt->toDateString());
+        $this->assertSame('102', $memo->members[0]['id']);
+        $this->assertSame('application/pdf', $memo->document->mime);
+        $this->assertSame('palegis:memo:house:4685', $memo->document->id);
+        $this->assertSame($memo->document->url, $memo->document->attachments[0]['url']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_shared_driver_preserves_explicit_bill_links_and_standalone_document_content(): void
+    {
+        $index = '<main><input name="sessYr" value="2025"><input name="sessInd" value="0">Showing 1 result.'
+            .'<div data-memoid="49076"><a href="/house/co-sponsorship/memo?memoID=49076">Subject</a></div></main>';
+        Http::fake([
+            '*/house/co-sponsorship/search-results?*' => Http::response($index),
+            '*/house/co-sponsorship/memo?memoID=49076' => Http::response($this->fixture('memo-house-introduced')),
+        ]);
+        $day = CarbonImmutable::parse('2026-08-03');
+
+        $memo = app(PalegisDriver::class)->legislativeMemos('2025_0', Chamber::House, $day, $day)->sole();
+
+        $this->assertSame(['HB2742', 'HB2741'], array_column($memo->legislation, 'number'));
+        $this->assertNull($memo->document->billId);
+        $this->assertSame('text/html', $memo->document->mime);
+        $this->assertCount(2, $memo->document->attachments);
+        $this->assertCount(2, $memo->documents);
+    }
+
+    public function test_shared_driver_rejects_incomplete_searches_before_fetching_details(): void
+    {
+        $html = '<main><input name="sessYr" value="2025"><input name="sessInd" value="0">Showing 1 of 251 results.'
+            .'<div data-memoid="1"><a href="/house/co-sponsorship/memo?memoID=1">Subject</a></div></main>';
+        Http::fake(['*/house/co-sponsorship/search-results?*' => Http::response($html)]);
+        $day = CarbonImmutable::parse('2026-03-01');
+
+        $this->expectExceptionMessage('Incomplete memo index');
+        app(PalegisDriver::class)->legislativeMemos('2025_0', Chamber::House, $day, $day)->all();
+    }
+
     public function test_discovers_historical_and_special_sessions(): void
     {
         $sessions = CosponsorshipMemoParser::sessions($this->fixture('memo-sessions'));
