@@ -39,6 +39,22 @@ for either. (To read a past session, pass its id to the low-level
 `PalegisException` naming the attempted URL, the HTTP status, and how to report
 the problem.
 
+## Request identification
+
+Pennsylvania legislative requests and downloads send a `User-Agent` such as
+`Laravel-Lobbyist-Palegis/1.13.0 (+https://github.com/WiserWebSolutions/laravel-lobbyist-palegis)`.
+The version comes from Composer and falls back to `dev` for untagged builds.
+To identify your application, set either or both optional values in `.env`.
+
+```dotenv
+PALEGIS_USER_AGENT="MyApp/1.0 (+https://example.com)"
+PALEGIS_CONTACT_EMAIL=data@example.com
+```
+
+The user agent replaces the default. Only a valid, explicitly configured email is sent
+as `From`. Use a public contact address suitable for the receiving sites and their logs.
+If you published the configuration, merge the new `user_agent` and `contact_email` entries under `palegis.request`.
+
 ## Usage
 
 ```php
@@ -155,7 +171,7 @@ vendor/bin/phpunit
 
 ## Standard bill supporting documents
 
-Requires `laravel-lobbyist` ^1.8. Use `$driver->billDocuments($billOrIdentifier)` for the shared `BillDocuments` result. PA maps linked co-sponsorship memos from both summary and full bill payloads, and retrieves the full published memo when its identifier is available. Documents retain authors, circulation date, attachments, plain text, and a stable `palegis:memo:{chamber}:{id}` identity. The existing `memo`, `memoUrl`, and low-level discovery/detail methods remain available. Unintroduced memo discovery continues to use the PA-specific search methods; it is not inferred from a bill list.
+Requires `laravel-lobbyist` ^1.11. Use `$driver->billDocuments($billOrIdentifier)` for the shared `BillDocuments` result. PA maps linked co-sponsorship memos from both summary and full bill payloads, and retrieves the full published memo when its identifier is available. Documents retain authors, circulation date, attachments, plain text, and a stable `palegis:memo:{chamber}:{id}` identity. The existing `memo`, `memoUrl`, and low-level discovery/detail methods remain available. Unintroduced memo discovery continues to use the PA-specific search methods; it is not inferred from a bill list.
 
 ## License
 

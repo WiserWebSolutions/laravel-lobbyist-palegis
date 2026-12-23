@@ -35,6 +35,10 @@ class PalegisDriverTest extends TestCase
         $votes = $this->driver()->setStateContext('PA')->votes();
 
         $this->assertCount(2, $votes);
+        Http::assertSent(fn ($request) => str_starts_with($request->header('User-Agent')[0] ?? '', 'Laravel-Lobbyist-Palegis/')
+            && str_ends_with($request->header('User-Agent')[0], ' (+https://github.com/WiserWebSolutions/laravel-lobbyist-palegis)')
+            && ! $request->hasHeader('From')
+        );
         $this->assertContainsOnlyInstancesOf(Vote::class, $votes);
         $this->assertSame(Chamber::House, $votes->byChamber(Chamber::House)->first()->chamber);
         $this->assertSame(Chamber::Senate, $votes->byChamber(Chamber::Senate)->first()->chamber);
@@ -58,11 +62,18 @@ class PalegisDriverTest extends TestCase
 
     public function test_legislators_merges_both_chambers(): void
     {
+        config([
+            'palegis.request.user_agent' => 'Example/1.0',
+            'palegis.request.contact_email' => 'data@example.com',
+        ]);
         $this->fakeMembersFeeds();
 
         $legislators = $this->driver()->setStateContext('PA')->legislators();
 
         $this->assertCount(2, $legislators);
+        Http::assertSent(fn ($request) => $request->header('User-Agent') === ['Example/1.0']
+            && $request->header('From') === ['data@example.com']
+        );
         $this->assertContainsOnlyInstancesOf(Legislator::class, $legislators);
         $this->assertSame('Rep. Jane Doe', $legislators->byChamber(Chamber::House)->first()->name);
         $this->assertSame('Sen. John Roe', $legislators->byChamber(Chamber::Senate)->first()->name);

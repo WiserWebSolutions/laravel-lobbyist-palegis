@@ -86,6 +86,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'request' => [
+        'user_agent' => env('PALEGIS_USER_AGENT'),
+        'contact_email' => env('PALEGIS_CONTACT_EMAIL'),
         'connect_timeout' => (int) env('PALEGIS_CONNECT_TIMEOUT', 5),
         'download_timeout' => (int) env('PALEGIS_DOWNLOAD_TIMEOUT', 90),
         'timeout' => (int) env('PALEGIS_TIMEOUT', 30),

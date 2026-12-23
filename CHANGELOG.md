@@ -2,6 +2,10 @@
 
 All notable changes to `laravel-palegis` will be documented in this file.
 
+## v1.13.0
+
+- Identify requests with the installed package version and project URL. Support a custom user agent and optional public contact email through Lobbyist 1.11.
+
 ## v1.9.2
 
 - Read historical authors from visible member cards when the print layout links

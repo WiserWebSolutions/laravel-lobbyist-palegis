@@ -8,6 +8,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use WiserWebSolutions\LaravelPalegis\Exceptions\PalegisException;
+use WiserWebSolutions\Lobbyist\Support\RequestIdentity;
 
 /**
  * Shared HTTP GET helper for palegis.us requests, used by both RSS feed
@@ -35,6 +36,7 @@ trait FetchesHttp
 
         try {
             $response = Http::connectTimeout($this->request['connect_timeout'] ?? 5)
+                ->withHeaders(RequestIdentity::headers('Laravel-Lobbyist-Palegis', $this->request))
                 ->timeout($this->request['timeout'] ?? 30)
                 ->retry($this->request['retry_times'] ?? 2, $this->request['retry_sleep_ms'] ?? 200)
                 ->withOptions($options)
